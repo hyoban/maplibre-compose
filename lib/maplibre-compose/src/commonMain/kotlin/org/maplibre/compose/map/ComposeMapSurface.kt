@@ -191,6 +191,10 @@ private class MapSurfaceNode(
       } else requests.request()
     }
     Snapshot.withoutReadObservation { surface.present(next) }
+    // Overlays read the published projection while they are placed. Compose 1.13 no longer reports
+    // a write made during measurement before this pass places them, so report it now; otherwise
+    // they would be placed for the previous image while this one is drawn.
+    Snapshot.sendApplyNotifications()
     if (resized || attempted) invalidateDraw()
     return layout(child.width, child.height) { child.place(0, 0) }
   }

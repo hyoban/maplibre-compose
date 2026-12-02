@@ -10,7 +10,12 @@ android {
   defaultConfig {
     applicationId = "org.maplibre.compose.demoapp.wear"
     minSdk = libs.versions.android.wearMinSdk.get().toInt()
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdk {
+      version =
+        release(libs.versions.android.compileSdk.get().toInt()) {
+          minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+        }
+    }
     targetSdk = libs.versions.android.targetSdk.get().toInt()
     ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     versionCode = 1

@@ -34,9 +34,9 @@ class SkikoReflectionContractTest {
   }
 
   @Test
-  fun `SkiaLayer exposes the redrawer and backing layer the host needs`() {
+  fun `SkiaLayer exposes its frame driver and backing layer`() {
     val skiaLayer = Class.forName(SkikoReflection.SkiaLayerClass)
-    assertMethod(skiaLayer, "getRedrawer\$skiko")
+    assertMethod(skiaLayer, SkikoReflection.SkiaLayerFrameDriver)
     assertMethod(skiaLayer, "getWindowHandle")
     assertField(skiaLayer, "backedLayer")
   }
@@ -47,36 +47,44 @@ class SkikoReflectionContractTest {
   }
 
   @Test
-  fun `each redrawer exposes its context handler`() {
-    for (redrawer in
-      listOf(
-        SkikoReflection.LinuxOpenGlRedrawerClass,
-        SkikoReflection.MetalRedrawerClass,
-        SkikoReflection.Direct3dRedrawerClass,
-      )) {
-      assertField(Class.forName(redrawer), "contextHandler")
+  fun `the frame driver leads to the renderer`() {
+    assertField(Class.forName(SkikoReflection.FrameDriverClass), "producer")
+    assertField(Class.forName(SkikoReflection.FrameProducerClass), "renderer")
+  }
+
+  @Test
+  fun `Metal and Direct3D renderers expose their lock and Skia context`() {
+    for (renderer in listOf(SkikoReflection.MetalRendererClass, SkikoReflection.Direct3dRendererClass)) {
+      val type = Class.forName(renderer)
+      assertField(type, "drawLock")
+      assertField(type, "context")
+      assertMethod(type, "ensureContext")
     }
   }
 
   @Test
-  fun `the Linux OpenGL redrawer exposes its native context`() {
-    assertField(Class.forName(SkikoReflection.LinuxOpenGlRedrawerClass), "context")
+  fun `the Metal renderer exposes its device`() {
+    assertField(Class.forName(SkikoReflection.MetalRendererClass), "_device")
   }
 
   @Test
-  fun `the Direct3D redrawer exposes its device and context factory`() {
-    assertField(Class.forName(SkikoReflection.Direct3dRedrawerClass), "device")
-    assertMethod(Class.forName(SkikoReflection.Direct3dContextHandlerClass), "makeContext")
+  fun `the Direct3D renderer exposes its device and the ID3D12Device inside it`() {
+    val type = Class.forName(SkikoReflection.Direct3dRendererClass)
+    assertField(type, "device")
+    val found =
+      runCatching {
+          with(SkikoReflection) {
+            type.findMethod("getDirectXDevice", Long::class.javaPrimitiveType!!)
+          }
+        }
+        .getOrNull()
+    assertNotNull(found, "${type.name} no longer declares getDirectXDevice(long)")
   }
 
   @Test
-  fun `the Metal context handler exposes the device and context the host reads`() {
-    assertField(Class.forName(SkikoReflection.MetalContextHandlerClass), "device")
-    assertField(Class.forName(SkikoReflection.ContextHandlerClass), "context")
-    assertMethod(Class.forName(SkikoReflection.ContextHandlerClass), "getContext")
-    // Declared abstract on ContextHandler and implemented on ContextBasedContextHandler; the
-    // lookup walks superclasses, so asserting on the base is enough.
-    assertMethod(Class.forName(SkikoReflection.ContextHandlerClass), "initContext")
+  fun `the Linux OpenGL renderer exposes its native and Skia contexts`() {
+    assertField(Class.forName(SkikoReflection.LinuxOpenGlRendererClass), "context")
+    assertField(Class.forName(SkikoReflection.OpenGlRendererClass), "glContext")
   }
 
   @Test
@@ -88,7 +96,7 @@ class SkikoReflectionContractTest {
     // Skiko generates this synthetic accessor for an internal member; it is the only way to make
     // the window's GL context current from outside Skiko.
     assertStaticMethod(
-      Class.forName(SkikoReflection.LinuxOpenGlRedrawerHelpersClass),
+      Class.forName(SkikoReflection.LinuxOpenGlRendererHelpersClass),
       "access\$makeCurrent",
       parameterCount = 2,
     )

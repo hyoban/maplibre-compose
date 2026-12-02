@@ -7,8 +7,8 @@ import org.lwjgl.system.MemoryUtil.NULL
 import org.lwjgl.system.macosx.ObjCRuntime
 
 /**
- * Checks the Objective-C members used by [AwtComposeMapPresentationHost]. Skiko's private
- * `MetalRedrawer.mm` wrapper has no header; an upgrade may require updating the host.
+ * Checks the Objective-C members used by [AwtComposeMapPresentationHost]. Skiko's `MetalDevice`
+ * wrapper is private to its native sources; an upgrade may require updating the host.
  *
  * The Objective-C runtime can check these members without a GPU, window, or Skia context.
  */
