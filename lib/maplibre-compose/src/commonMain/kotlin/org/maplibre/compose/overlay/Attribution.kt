@@ -46,17 +46,18 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import be.digitalia.compose.htmlconverter.HtmlStyle
-import be.digitalia.compose.htmlconverter.htmlToAnnotatedString
 import kotlinx.coroutines.flow.filter
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -190,6 +191,74 @@ public fun ExpandingAttributionButton(
  *   lines or scroll horizontally. Line breaks may still be inserted between attributions even when
  *   this is `true`.
  */
+private val AttributionAnchorRegex =
+  Regex(
+    """<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>(.*?)</a>""",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+  )
+private val AttributionTagRegex = Regex("""<[^>]+>""")
+private val AttributionEntityRegex = Regex("""&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);""")
+private val AttributionWhitespaceRegex = Regex("""\s+""")
+
+private fun decodeAttributionEntities(raw: String): String =
+  AttributionEntityRegex.replace(raw) { match ->
+    when (val code = match.groupValues[1]) {
+      "copy" -> "©"
+      "amp" -> "&"
+      "lt" -> "<"
+      "gt" -> ">"
+      "quot" -> "\""
+      "apos" -> "'"
+      "nbsp" -> " "
+      else ->
+        if (code.startsWith("#x") || code.startsWith("#X")) {
+          code.substring(2).toIntOrNull(16)?.toChar()?.toString() ?: match.value
+        } else if (code.startsWith("#")) {
+          code.substring(1).toIntOrNull()?.toChar()?.toString() ?: match.value
+        } else {
+          match.value
+        }
+    }
+  }
+
+private fun parseAttributionHtmlString(
+  html: String,
+  linkStyles: TextLinkStyles?,
+): AnnotatedString = buildAnnotatedString {
+  var cursor = 0
+  fun appendTextSlice(slice: String) {
+    val cleaned =
+      decodeAttributionEntities(AttributionTagRegex.replace(slice, ""))
+        .replace(AttributionWhitespaceRegex, " ")
+    if (cleaned.isNotEmpty()) append(cleaned)
+  }
+  for (match in AttributionAnchorRegex.findAll(html)) {
+    if (match.range.first > cursor) {
+      appendTextSlice(html.substring(cursor, match.range.first))
+    }
+    val href =
+      decodeAttributionEntities(
+          match.groupValues[1].ifEmpty { match.groupValues[2] },
+        )
+        .trim()
+    val label =
+      decodeAttributionEntities(AttributionTagRegex.replace(match.groupValues[3], ""))
+        .replace(AttributionWhitespaceRegex, " ")
+        .trim()
+    if (label.isNotEmpty()) {
+      if (href.isNotEmpty()) {
+        withLink(LinkAnnotation.Url(href, styles = linkStyles)) { append(label) }
+      } else {
+        append(label)
+      }
+    }
+    cursor = match.range.last + 1
+  }
+  if (cursor < html.length) {
+    appendTextSlice(html.substring(cursor))
+  }
+}
+
 @Composable
 public fun AttributionLinks(
   attributions: List<String>,
@@ -201,13 +270,7 @@ public fun AttributionLinks(
 ) {
   val texts =
     remember(attributions, linkStyles) {
-      attributions.map { html ->
-        htmlToAnnotatedString(
-          html = html,
-          compactMode = true,
-          style = HtmlStyle(indentUnit = TextUnit.Unspecified, textLinkStyles = linkStyles),
-        )
-      }
+      attributions.map { html -> parseAttributionHtmlString(html, linkStyles) }
     }
   FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(spacing)) {
     texts.forEach {
@@ -247,25 +310,26 @@ public object AttributionDefaults {
   /** The info icon that the toggle button draws. */
   @Composable public fun icon(): Painter = painterResource(Res.drawable.info)
 
-  public val button: @Composable (onClick: () -> Unit) -> Unit = { onClick ->
-    Box(
-      Modifier.size(40.dp)
-        .clip(RoundedCornerShape(percent = 50))
-        .clickable(onClick = onClick, role = Role.Button),
-      contentAlignment = Alignment.Center,
-    ) {
-      Image(
-        painter = icon(),
-        contentDescription = contentDescription(),
-        modifier = Modifier.size(24.dp),
-        contentScale = ContentScale.Fit,
-        colorFilter = ColorFilter.tint(ContentColor),
-      )
+  public val button: @Composable (onClick: () -> Unit) -> Unit
+    get() = { onClick ->
+      Box(
+        Modifier.size(40.dp)
+          .clip(RoundedCornerShape(percent = 50))
+          .clickable(onClick = onClick, role = Role.Button),
+        contentAlignment = Alignment.Center,
+      ) {
+        Image(
+          painter = icon(),
+          contentDescription = contentDescription(),
+          modifier = Modifier.size(24.dp),
+          contentScale = ContentScale.Fit,
+          colorFilter = ColorFilter.tint(ContentColor),
+        )
+      }
     }
-  }
 
-  public val content: @Composable (attributions: List<String>, textStyle: TextStyle) -> Unit =
-    { attributions, textStyle ->
+  public val content: @Composable (attributions: List<String>, textStyle: TextStyle) -> Unit
+    get() = { attributions, textStyle ->
       AttributionLinks(attributions, textStyle = textStyle)
     }
 
@@ -279,9 +343,11 @@ public object AttributionDefaults {
       contentColor = ContentColor.copy(alpha = 0f),
     )
 
-  public val expand: (Alignment) -> EnterTransition = { expandIn(expandFrom = it) }
+  public val expand: (Alignment) -> EnterTransition
+    get() = { expandIn(expandFrom = it) }
 
-  public val collapse: (Alignment) -> ExitTransition = { shrinkOut(shrinkTowards = it) }
+  public val collapse: (Alignment) -> ExitTransition
+    get() = { shrinkOut(shrinkTowards = it) }
 }
 
 @Immutable

@@ -38,7 +38,8 @@ kotlin {
 
   if (!publishJvmAndroidOnly) {
     js {
-      // The MapLibre GL JS declarations are @file:JsModule with no global to fall back on, which UMD
+      // The MapLibre GL JS declarations are @file:JsModule with no global to fall back on, which
+      // UMD
       // output rejects. Every consumer of this module's js target has to match.
       useEsModules()
       outputModuleName.set("maplibre-compose")
@@ -102,7 +103,6 @@ kotlin {
       }
       implementation(libs.jetbrains.compose.foundation)
       implementation(libs.jetbrains.compose.components.resources)
-      implementation(libs.htmlConverterCompose)
       api(libs.lifecycle.runtime.compose)
       api(libs.kotlinx.coroutines.core)
       implementation(libs.kotlinx.atomicfu)
@@ -263,7 +263,37 @@ configurations.named("jvmTestRuntimeOnly") {
   )
 }
 
-compose.resources { packageOfResClass = "org.maplibre.compose.generated" }
+val filteredComposeResDir = layout.buildDirectory.dir("generated/hereComposeResources")
+
+if (publishJvmAndroidOnly) {
+  val targetRoot = filteredComposeResDir.get().asFile
+  targetRoot.deleteRecursively()
+  val sourceRoot = file("src/commonMain/composeResources")
+  for (name in
+    listOf(
+      "drawable",
+      "values",
+      "values-en",
+      "values-zh",
+      "values-b+zh+Hans",
+      "values-b+zh+Hant",
+    )) {
+    val src = sourceRoot.resolve(name)
+    if (src.isDirectory) {
+      src.copyRecursively(targetRoot.resolve(name), overwrite = true)
+    }
+  }
+}
+
+compose.resources {
+  packageOfResClass = "org.maplibre.compose.generated"
+  if (publishJvmAndroidOnly) {
+    customDirectory(
+      sourceSetName = "commonMain",
+      directoryProvider = filteredComposeResDir,
+    )
+  }
+}
 
 // Kotlin/Native spawns simulator tests with `simctl spawn --standalone`, whose bootstrap context
 // has no access to the GPU daemon, so MTLCreateSystemDefaultDevice returns nil there. The map
@@ -308,7 +338,9 @@ if (!publishJvmAndroidOnly) {
             "config.mochaSetupOptions.timeout = 60000;",
           ),
       )
-      browserTestResources.get().copyRecursively(bundle.resolve("composeResources"), overwrite = true)
+      browserTestResources
+        .get()
+        .copyRecursively(bundle.resolve("composeResources"), overwrite = true)
     }
   }
 }

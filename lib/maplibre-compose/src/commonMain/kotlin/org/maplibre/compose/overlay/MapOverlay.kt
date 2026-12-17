@@ -83,7 +83,8 @@ public class MapOverlay(
     public val Spacing: Dp = 8.dp
 
     /** No controls. Use this when the app shows the attribution somewhere else. */
-    public val None: MapOverlay = MapOverlay {}
+    public val None: MapOverlay
+      get() = MapOverlay {}
 
     /**
      * The MapLibre logo and an attribution button along the bottom edge.
@@ -91,12 +92,13 @@ public class MapOverlay(
      * Most maps serve tiles under a license that requires attribution, so a map keeps these unless
      * the app shows the attribution somewhere else.
      */
-    public val AttributionOnly: MapOverlay = MapOverlay {
-      DefaultControls {
-        MaplibreLogo(Modifier.align(Alignment.BottomStart))
-        ExpandingAttributionButton(Modifier.align(Alignment.BottomEnd))
+    public val AttributionOnly: MapOverlay
+      get() = MapOverlay {
+        DefaultControls {
+          MaplibreLogo(Modifier.align(Alignment.BottomStart))
+          ExpandingAttributionButton(Modifier.align(Alignment.BottomEnd))
+        }
       }
-    }
 
     /**
      * A scale bar and a compass along the top edge, and the controls from [AttributionOnly] along
@@ -105,22 +107,23 @@ public class MapOverlay(
      * A [MaplibreMap][org.maplibre.compose.map.MaplibreMap] draws these unless the caller replaces
      * them.
      */
-    public val Default: MapOverlay = MapOverlay {
-      val mapState =
-        checkNotNull(LocalMapState.current) {
-          "MapOverlay.Default must be included inside a MaplibreMap overlay"
-        }
-      DefaultControls {
-        DisappearingScaleBar(
-          metersPerDp = { mapState.viewport?.metersPerDpAtCenter ?: 0.0 },
-          zoom = { mapState.cameraPosition.zoom },
-          modifier = Modifier.align(Alignment.TopStart),
-        )
+    public val Default: MapOverlay
+      get() = MapOverlay {
+        val mapState =
+          checkNotNull(LocalMapState.current) {
+            "MapOverlay.Default must be included inside a MaplibreMap overlay"
+          }
+        DefaultControls {
+          DisappearingScaleBar(
+            metersPerDp = { mapState.viewport?.metersPerDpAtCenter ?: 0.0 },
+            zoom = { mapState.cameraPosition.zoom },
+            modifier = Modifier.align(Alignment.TopStart),
+          )
 
-        DisappearingCompassButton(modifier = Modifier.align(Alignment.TopEnd))
+          DisappearingCompassButton(modifier = Modifier.align(Alignment.TopEnd))
+        }
+        include(AttributionOnly)
       }
-      include(AttributionOnly)
-    }
 
     /**
      * The controls from [Default], plus zoom buttons at the middle of the end edge, clear of the
@@ -128,10 +131,11 @@ public class MapOverlay(
      *
      * The zoom buttons complement the zoom gestures; they serve pointer devices and accessibility.
      */
-    public val Full: MapOverlay = MapOverlay {
-      include(Default)
-      DefaultControls { ZoomButtons(Modifier.align(Alignment.CenterEnd)) }
-    }
+    public val Full: MapOverlay
+      get() = MapOverlay {
+        include(Default)
+        DefaultControls { ZoomButtons(Modifier.align(Alignment.CenterEnd)) }
+      }
   }
 }
 

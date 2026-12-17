@@ -45,9 +45,33 @@ public fun MaplibreMap(
   renderOptions: RenderOptions = RenderOptions.Standard,
   interactions: MapInteractions = MapInteractions.Standard,
   uiOptions: MapUiOptions = MapUiOptions.Standard,
-  overlay: @Composable @UiComposable MapOverlayScope.() -> Unit = {
-    include(MapOverlay.Default)
-  },
+) {
+  MaplibreMap(
+    modifier = modifier,
+    state = state,
+    viewportInsets = viewportInsets,
+    cameraConstraints = cameraConstraints,
+    renderOptions = renderOptions,
+    interactions = interactions,
+    uiOptions = uiOptions,
+    overlay = { include(MapOverlay.Default) },
+  )
+}
+
+/**
+ * Displays [state] on a map surface with an explicit [overlay], allowing R8 to eliminate built-in
+ * [MapOverlay.Default] ornaments when an app supplies its own overlay.
+ */
+@Composable
+public fun MaplibreMap(
+  modifier: Modifier = Modifier,
+  state: MapState = rememberMapState(),
+  viewportInsets: PaddingValues = PaddingValues(0.dp),
+  cameraConstraints: CameraConstraints = CameraConstraints.Standard,
+  renderOptions: RenderOptions = RenderOptions.Standard,
+  interactions: MapInteractions = MapInteractions.Standard,
+  uiOptions: MapUiOptions = MapUiOptions.Standard,
+  overlay: @Composable @UiComposable MapOverlayScope.() -> Unit,
 ) {
   if (LocalInspectionMode.current) {
     Box(modifier = modifier.fillMaxSize().background(Color.Gray))
