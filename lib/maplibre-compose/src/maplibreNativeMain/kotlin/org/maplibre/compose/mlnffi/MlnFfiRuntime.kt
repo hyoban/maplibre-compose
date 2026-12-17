@@ -111,16 +111,27 @@ internal class MlnFfiRuntime(
         val owner =
           try {
             MlnFfiRuntimeOwner.open(
-              options.cacheFile,
-              { options.logger },
-              "MapLibre runtime",
-              options.resourceProviderFactory,
-              resourceConfig,
-              eventHandler =
-                RuntimeEventHandler { batch ->
-                  postToMain { batch.forEach(::dispatch) }
-                },
-            )
+                options.cacheFile,
+                { options.logger },
+                "MapLibre runtime",
+                options.resourceProviderFactory,
+                resourceConfig,
+                eventHandler =
+                  RuntimeEventHandler { batch ->
+                    postToMain { batch.forEach(::dispatch) }
+                  },
+              )
+              .also { openedOwner ->
+                val initialCacheSize = options.maximumCacheSizeBytes
+                if (initialCacheSize != null && initialCacheSize >= 0) {
+                  runCatching {
+                    openedOwner.runtime
+                      .setMaximumAmbientCacheSize(initialCacheSize.toULong())
+                      .asDeferred()
+                      .await()
+                  }
+                }
+              }
           } catch (error: Throwable) {
             withContext(mainDispatcher) {
               fail(error)

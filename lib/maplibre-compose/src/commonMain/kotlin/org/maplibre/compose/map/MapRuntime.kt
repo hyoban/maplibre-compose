@@ -188,7 +188,7 @@ internal constructor(
    * Creates the offline storage from the runtime's open check. Only MapLibre Native passes one; its
    * `offlineStorage` extension exposes the result.
    */
-  createOfflineStorage: ((requireRuntimeOpen: () -> Unit) -> AutoCloseable)? = null,
+  private val createOfflineStorage: ((requireRuntimeOpen: () -> Unit) -> AutoCloseable)? = null,
   internal val physicalScope: CoroutineScope =
     CoroutineScope(SupervisorJob() + Dispatchers.Default),
   /** The one thread that uses map states. Engine callbacks are posted to it. */
@@ -208,8 +208,25 @@ internal constructor(
   private var closed = false
   private var closedState: Boolean by mutableStateOf(false)
 
-  /** The storage from [createOfflineStorage], or null where the runtime has none. */
-  internal val boundOfflineStorage: AutoCloseable? = createOfflineStorage?.invoke(::requireOpen)
+  private var initializedOfflineStorage: AutoCloseable? = null
+
+  /**
+   * The storage from [createOfflineStorage], created on first request, or null where the runtime
+   * has none.
+   */
+  internal val boundOfflineStorage: AutoCloseable?
+    get() {
+      val (storage, closeImmediately) =
+        lock.withLock {
+          val existing = initializedOfflineStorage
+          if (existing != null) return existing
+          val created = createOfflineStorage?.invoke(::requireOpen) ?: return null
+          initializedOfflineStorage = created
+          created to closed
+        }
+      if (closeImmediately) runCatching { storage.close() }
+      return storage
+    }
 
   /**
    * Creates a logical map with [baseStyle] and the sources, layers, and images that [content]
@@ -256,14 +273,14 @@ internal constructor(
 
   /** Marks this runtime as closed and starts child and shared-resource cleanup. */
   public fun close() {
-    val closingChildren = lock.withLock {
-      if (closed) return
-      closed = true
-      Snapshot.withMutableSnapshot { closedState = true }
-      children.toList() to snapshotters.toList()
-    }
-    val (closingStates, closingSnapshotters) = closingChildren
-    val offlineCloseFailure = runCatching { boundOfflineStorage?.close() }.exceptionOrNull()
+    val (closingStates, closingSnapshotters, closingOfflineStorage) =
+      lock.withLock {
+        if (closed) return
+        closed = true
+        Snapshot.withMutableSnapshot { closedState = true }
+        Triple(children.toList(), snapshotters.toList(), initializedOfflineStorage)
+      }
+    val offlineCloseFailure = runCatching { closingOfflineStorage?.close() }.exceptionOrNull()
     closingStates.forEach(MapState::close)
     closingSnapshotters.forEach(MapSnapshotterImplementation::close)
     physicalScope.launch(start = CoroutineStart.UNDISPATCHED) {

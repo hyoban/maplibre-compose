@@ -9,9 +9,10 @@ kotlin {
   android {
     minSdk = catalogVersionInt("android-minSdk")
     compileSdk {
-      version = release(catalogVersionInt("android-compileSdk")) {
-        minorApiLevel = catalogVersionInt("android-compileSdkMinor")
-      }
+      version =
+        release(catalogVersionInt("android-compileSdk")) {
+          minorApiLevel = catalogVersionInt("android-compileSdkMinor")
+        }
     }
 
     // https://youtrack.jetbrains.com/issue/CMP-8232
@@ -31,6 +32,11 @@ kotlin {
           // property for it and a compilation otherwise inherits the compiler JDK toolchain.
           // https://issuetracker.google.com/issues/379315244
           jvmTarget = project.getAndroidJvmTarget()
+          freeCompilerArgs.addAll(
+            "-Xno-param-assertions",
+            "-Xno-call-assertions",
+            "-Xno-receiver-assertions",
+          )
         }
       }
     }
