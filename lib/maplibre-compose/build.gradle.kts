@@ -263,36 +263,46 @@ configurations.named("jvmTestRuntimeOnly") {
   )
 }
 
-val filteredComposeResDir = layout.buildDirectory.dir("generated/hereComposeResources")
+compose.resources {
+  packageOfResClass = "org.maplibre.compose.generated"
+}
 
 if (publishJvmAndroidOnly) {
-  val targetRoot = filteredComposeResDir.get().asFile
-  targetRoot.deleteRecursively()
-  val sourceRoot = file("src/commonMain/composeResources")
-  for (name in
-    listOf(
+  val allowedResDirs =
+    setOf(
       "drawable",
       "values",
       "values-en",
       "values-zh",
+      "values-zh-rCN",
+      "values-zh-rHK",
+      "values-zh-rTW",
       "values-b+zh+Hans",
       "values-b+zh+Hant",
-    )) {
-    val src = sourceRoot.resolve(name)
-    if (src.isDirectory) {
-      src.copyRecursively(targetRoot.resolve(name), overwrite = true)
+    )
+  fun pruneLocaleDirs(root: java.io.File) {
+    if (!root.isDirectory) return
+    for (child in root.listFiles().orEmpty()) {
+      if (!child.isDirectory) continue
+      if (child.name == "composeResources" || child.name == "org.maplibre.compose.generated") {
+        pruneLocaleDirs(child)
+      } else if (child.name !in allowedResDirs) {
+        child.deleteRecursively()
+      }
     }
   }
-}
-
-compose.resources {
-  packageOfResClass = "org.maplibre.compose.generated"
-  if (publishJvmAndroidOnly) {
-    customDirectory(
-      sourceSetName = "commonMain",
-      directoryProvider = filteredComposeResDir,
-    )
-  }
+  tasks
+    .matching {
+      it.name == "convertXmlValueResourcesForCommonMain" ||
+        it.name == "prepareComposeResourcesTaskForCommonMain" ||
+        it.name == "copyAndroidMainComposeResourcesToAndroidAssets"
+    }
+    .configureEach {
+      if (publishJvmAndroidOnly) {
+        inputs.property("hereAllowedResDirs", allowedResDirs.sorted().joinToString(","))
+      }
+      doLast { outputs.files.files.forEach(::pruneLocaleDirs) }
+    }
 }
 
 // Kotlin/Native spawns simulator tests with `simctl spawn --standalone`, whose bootstrap context
